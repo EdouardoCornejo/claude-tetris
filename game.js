@@ -26,6 +26,51 @@ const PIECES = [
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
 ];
 
+const THEMES = {
+  retro: {
+    colors: COLORS,
+  },
+  neon: {
+    colors: [
+      null,
+      '#00e5ff', // I - cyan
+      '#ffea00', // O - yellow
+      '#e040fb', // T - purple
+      '#00e676', // S - green
+      '#ff1744', // Z - red
+      '#536dfe', // J - indigo
+      '#ff9100', // L - orange
+    ],
+    glow: true,
+  },
+  pastel: {
+    colors: [
+      null,
+      '#b3e5fc', // I - cyan
+      '#fff9c4', // O - yellow
+      '#e1bee7', // T - purple
+      '#c8e6c9', // S - green
+      '#ffcdd2', // Z - red
+      '#c5cae9', // J - indigo
+      '#ffe0b2', // L - orange
+    ],
+    rounded: true,
+  },
+  pixel: {
+    colors: COLORS,
+    texture: true,
+  },
+};
+
+const THEME_STORAGE_KEY = 'tetris-theme';
+let currentTheme = 'retro';
+try {
+  const storedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  if (storedTheme && THEMES[storedTheme]) currentTheme = storedTheme;
+} catch (e) {
+  // localStorage unavailable (e.g. file:// origin, privacy mode) — fall back to default theme
+}
+
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
 const canvas = document.getElementById('board');
@@ -39,6 +84,7 @@ const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
+const skinSelect = document.getElementById('skin-select');
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 
@@ -158,13 +204,70 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const theme = THEMES[currentTheme] || THEMES.retro;
+  const color = theme.colors[colorIndex];
+  const px = x * size + 1;
+  const py = y * size + 1;
+  const w = size - 2;
+  const h = size - 2;
+
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+
+  if (theme.glow) {
+    // neon: glow via shadowBlur, then reset so it doesn't bleed into other draws
+    context.shadowBlur = 12;
+    context.shadowColor = color;
+    context.fillStyle = color;
+    context.fillRect(px, py, w, h);
+    context.shadowBlur = 0;
+    context.shadowColor = 'transparent';
+    // brighter inner highlight
+    context.fillStyle = 'rgba(255,255,255,0.18)';
+    context.fillRect(px, py, w, 4);
+  } else if (theme.rounded) {
+    // pastel: rounded-rect fill
+    const radius = Math.min(6, w / 2, h / 2);
+    context.fillStyle = color;
+    context.beginPath();
+    if (typeof context.roundRect === 'function') {
+      context.roundRect(px, py, w, h, radius);
+    } else {
+      context.moveTo(px + radius, py);
+      context.arcTo(px + w, py, px + w, py + h, radius);
+      context.arcTo(px + w, py + h, px, py + h, radius);
+      context.arcTo(px, py + h, px, py, radius);
+      context.arcTo(px, py, px + w, py, radius);
+      context.closePath();
+    }
+    context.fill();
+    context.fillStyle = 'rgba(255,255,255,0.15)';
+    context.beginPath();
+    if (typeof context.roundRect === 'function') {
+      context.roundRect(px, py, w, Math.min(4, h), radius);
+    } else {
+      context.rect(px, py, w, Math.min(4, h));
+    }
+    context.fill();
+  } else if (theme.texture) {
+    // pixel art: base fill + 2x2 checkerboard texture
+    context.fillStyle = color;
+    context.fillRect(px, py, w, h);
+    const half = w / 2;
+    const halfH = h / 2;
+    context.fillStyle = 'rgba(0,0,0,0.15)';
+    context.fillRect(px, py, half, halfH);
+    context.fillRect(px + half, py + halfH, w - half, h - halfH);
+    context.fillStyle = 'rgba(255,255,255,0.12)';
+    context.fillRect(px + half, py, w - half, halfH);
+    context.fillRect(px, py + halfH, half, h - halfH);
+  } else {
+    // retro: flat fill + highlight strip (unchanged default behavior)
+    context.fillStyle = color;
+    context.fillRect(px, py, w, h);
+    context.fillStyle = 'rgba(255,255,255,0.12)';
+    context.fillRect(px, py, w, 4);
+  }
+
   context.globalAlpha = 1;
 }
 
@@ -300,5 +403,20 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+
+if (skinSelect) {
+  skinSelect.value = currentTheme;
+  skinSelect.addEventListener('change', () => {
+    if (!THEMES[skinSelect.value]) return;
+    currentTheme = skinSelect.value;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, currentTheme);
+    } catch (e) {
+      // localStorage unavailable — theme change still applies for this session
+    }
+    draw();
+    if (next) drawNext();
+  });
+}
 
 init();
