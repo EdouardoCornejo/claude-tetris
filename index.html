@@ -48,6 +48,27 @@
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
         <button id="restart-btn">Reiniciar</button>
+
+        <!-- Leaderboard: game-over entry (Unit 2) -->
+        <div id="name-entry" hidden>
+          <input id="name-input" maxlength="12" placeholder="Tu nombre">
+          <button id="submit-name-btn">Guardar</button>
+        </div>
+        <ol id="highscore-list-gameover"></ol>
+      </div>
+    </div>
+
+    <!-- Leaderboard: start screen (Unit 2) -->
+    <div id="start-screen">
+      <div class="overlay-box">
+        <p id="start-title">TETRIS</p>
+        <ol id="highscore-list"></ol>
+        <div id="stats-display">
+          <span id="best-combo-stat">Mejor combo: 0</span>
+          <span id="max-lines-stat">Máx. líneas: 0</span>
+        </div>
+        <button id="play-btn">Jugar</button>
+        <button id="reset-scores-btn">Reiniciar récords</button>
       </div>
     </div>
   </div>

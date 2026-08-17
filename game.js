@@ -40,7 +40,109 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 
+// ---- Leaderboard (Unit 2) ----
+const HIGHSCORES_KEY = 'tetris-highscores';
+const STATS_KEY = 'tetris-stats';
+const startScreen = document.getElementById('start-screen');
+const playBtn = document.getElementById('play-btn');
+const resetScoresBtn = document.getElementById('reset-scores-btn');
+const highscoreListEl = document.getElementById('highscore-list');
+const highscoreListGameoverEl = document.getElementById('highscore-list-gameover');
+const bestComboStatEl = document.getElementById('best-combo-stat');
+const maxLinesStatEl = document.getElementById('max-lines-stat');
+const nameEntry = document.getElementById('name-entry');
+const nameInput = document.getElementById('name-input');
+const submitNameBtn = document.getElementById('submit-name-btn');
+
+function loadHighScores() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIGHSCORES_KEY));
+    return Array.isArray(raw) ? raw : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveHighScores(list) {
+  try {
+    localStorage.setItem(HIGHSCORES_KEY, JSON.stringify(list));
+  } catch (e) { /* storage unavailable/full; ignore */ }
+}
+
+function loadStats() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STATS_KEY));
+    if (raw && typeof raw === 'object') {
+      return { bestCombo: raw.bestCombo || 0, maxLines: raw.maxLines || 0 };
+    }
+  } catch (e) { /* ignore */ }
+  return { bestCombo: 0, maxLines: 0 };
+}
+
+function saveStats(stats) {
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  } catch (e) { /* storage unavailable/full; ignore */ }
+}
+
+function renderHighScores(listEl, highlightIndex) {
+  const list = loadHighScores();
+  listEl.innerHTML = '';
+  list.forEach((entry, i) => {
+    const li = document.createElement('li');
+    li.textContent = `${entry.name} — ${entry.score.toLocaleString()}`;
+    if (i === highlightIndex) li.classList.add('highscore-new');
+    listEl.appendChild(li);
+  });
+}
+
+function renderStats() {
+  const stats = loadStats();
+  bestComboStatEl.textContent = `Mejor combo: ${stats.bestCombo}`;
+  maxLinesStatEl.textContent = `Máx. líneas: ${stats.maxLines}`;
+}
+
+function renderStartScreen() {
+  renderHighScores(highscoreListEl, -1);
+  renderStats();
+}
+
+function qualifiesForHighScore(s) {
+  const list = loadHighScores();
+  if (list.length < 5) return true;
+  return s > list[list.length - 1].score;
+}
+
+function submitHighScore() {
+  const name = nameInput.value.trim() || 'Anónimo';
+  const list = loadHighScores();
+  list.push({ name, score });
+  list.sort((a, b) => b.score - a.score);
+  list.length = Math.min(list.length, 5);
+  saveHighScores(list);
+  const idx = list.findIndex(e => e.name === name && e.score === score);
+  renderHighScores(highscoreListGameoverEl, idx);
+  nameEntry.hidden = true;
+}
+
+submitNameBtn.addEventListener('click', submitHighScore);
+nameInput.addEventListener('keydown', e => {
+  if (e.code === 'Enter') submitHighScore();
+});
+
+playBtn.addEventListener('click', () => {
+  startScreen.classList.add('hidden');
+  init();
+});
+
+resetScoresBtn.addEventListener('click', () => {
+  localStorage.removeItem(HIGHSCORES_KEY);
+  localStorage.removeItem(STATS_KEY);
+  renderStartScreen();
+});
+
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let comboCount, maxCombo;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -102,6 +204,12 @@ function clearLines() {
       cleared++;
       r++;
     }
+  }
+  if (cleared > 0) {
+    comboCount++;
+    maxCombo = Math.max(maxCombo, comboCount);
+  } else {
+    comboCount = 0;
   }
   if (cleared) {
     lines += cleared;
@@ -224,6 +332,24 @@ function endGame() {
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
   overlay.classList.remove('hidden');
+
+  // ---- Leaderboard (Unit 2): persist best-ever stats ----
+  const stats = loadStats();
+  let statsChanged = false;
+  if (maxCombo > stats.bestCombo) { stats.bestCombo = maxCombo; statsChanged = true; }
+  if (lines > stats.maxLines) { stats.maxLines = lines; statsChanged = true; }
+  if (statsChanged) saveStats(stats);
+
+  // ---- Leaderboard (Unit 2): high score entry ----
+  if (qualifiesForHighScore(score)) {
+    nameEntry.hidden = false;
+    nameInput.value = '';
+    nameInput.focus();
+    highscoreListGameoverEl.innerHTML = '';
+  } else {
+    nameEntry.hidden = true;
+    renderHighScores(highscoreListGameoverEl, -1);
+  }
 }
 
 function togglePause() {
@@ -266,6 +392,8 @@ function init() {
   dropInterval = 1000;
   dropAccum = 0;
   lastTime = performance.now();
+  comboCount = 0;
+  maxCombo = 0;
   next = randomPiece();
   spawn();
   updateHUD();
@@ -275,6 +403,7 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  if (!current) return;
   if (e.code === 'KeyP') { togglePause(); return; }
   if (paused || gameOver) return;
   switch (e.code) {
@@ -299,6 +428,9 @@ document.addEventListener('keydown', e => {
   updateHUD();
 });
 
-restartBtn.addEventListener('click', init);
+restartBtn.addEventListener('click', () => {
+  if (!nameEntry.hidden) submitHighScore();
+  init();
+});
 
-init();
+renderStartScreen();
